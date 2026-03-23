@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TriageAI — Real-Time Patient Assessment</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #0e1520;
+    --surface2: #141c2e;
+    --border: #1e2d47;
+    --text: #e2eaf7;
+    --muted: #5a7399;
+    --accent: #3b82f6;
+    --critical: #ef4444;
+    --urgent: #f97316;
+    --moderate: #eab308;
+    --minor: #22c55e;
+    --critical-bg: rgba(239,68,68,0.08);
+    --urgent-bg: rgba(249,115,22,0.08);
+    --moderate-bg: rgba(234,179,8,0.08);
+    --minor-bg: rgba(34,197,94,0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(59,130,246,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(59,130,246,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* ── HEADER ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 0;
+    position: sticky;
+    top: 0;
+    background: rgba(8,12,20,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .logo-text {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 100px;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--minor);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── NAV TABS ── */
+  .nav-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 24px 0 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+
+  .tab {
+    padding: 10px 20px;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-bottom: none;
+    transition: all 0.2s;
+    position: relative;
+    bottom: -1px;
+    background: transparent;
+    letter-spacing: 0.3px;
+  }
+
+  .tab:hover { color: var(--text); background: var(--surface); }
+
+  .tab.active {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border);
+    border-bottom-color: var(--surface);
+  }
+
+  /* ── PANELS ── */
+  .panel { display: none; animation: fadeUp 0.3s ease; }
+  .panel.active { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── TRIAGE FORM ── */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    align-items: start;
+  }
+
+  .form-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+  }
+
+  .form-card h2 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    letter-spacing: -0.3px;
+  }
+
+  .form-card p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 28px;
+    line-height: 1.6;
+  }
+
+  .field { margin-bottom: 20px; }
+
+  label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  input[type="number"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input[type="number"]:focus, select:focus {
+    border-color: var(--accent);
+  }
+
+  /* Symptom toggles */
+  .symptom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .symptom-toggle {
+    position: relative;
+  }
+
+  .symptom-toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 0; height: 0;
+  }
+
+  .symptom-toggle label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text);
+    transition: all 0.2s;
+  }
+
+  .symptom-toggle label::before {
+    content: '';
+    width: 16px; height: 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .symptom-toggle input:checked + label {
+    border-color: var(--accent);
+    background: rgba(59,130,246,0.08);
+    color: var(--accent);
+  }
+
+  .symptom-toggle input:checked + label::before {
+    background: var(--accent);
+    border-color: var(--accent);
+    content: '✓';
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: white;
+  }
+
+  .submit-btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 8px;
+    letter-spacing: 0.3px;
+  }
+
+  .submit-btn:hover { background: #2563eb; transform: translateY(-1px); }
+  .submit-btn:active { transform: translateY(0); }
+  .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* Result card */
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    min-height: 400px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .result-placeholder {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: var(--muted);
+  }
+
+  .result-placeholder .icon {
+    font-size: 48px;
+    opacity: 0.3;
+  }
+
+  .result-placeholder p {
+    font-size: 14px;
+    text-align: center;
+    margin: 0;
+  }
+
+  .result-content { display: none; }
+
+  .triage-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 20px;
+    border-radius: 100px;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  .triage-badge.CRITICAL { background: var(--critical-bg); color: var(--critical); border: 1px solid rgba(239,68,68,0.3); }
+  .triage-badge.URGENT { background: var(--urgent-bg); color: var(--urgent); border: 1px solid rgba(249,115,22,0.3); }
+  .triage-badge.MODERATE { background: var(--moderate-bg); color: var(--moderate); border: 1px solid rgba(234,179,8,0.3); }
+  .triage-badge.MINOR { background: var(--minor-bg); color: var(--minor); border: 1px solid rgba(34,197,94,0.3); }
+
+  .triage-level-display {
+    font-size: 72px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 8px;
+    letter-spacing: -3px;
+  }
+
+  .level-CRITICAL { color: var(--critical); }
+  .level-URGENT { color: var(--urgent); }
+  .level-MODERATE { color: var(--moderate); }
+  .level-MINOR { color: var(--minor); }
+
+  .result-action {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 28px;
+  }
+
+  .result-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .meta-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+
+  .meta-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .meta-value {
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .confidence-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+
+  .confidence-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: width 1s ease;
+  }
+
+  .cached-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 100px;
+  }
+
+  /* ── HISTORY ── */
+  .history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+
+  .history-header h2 { font-size: 20px; font-weight: 700; }
+
+  .refresh-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .history-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+
+  thead th {
+    padding: 14px 20px;
+    text-align: left;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+
+  tbody td {
+    padding: 14px 20px;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+  }
+
+  .priority-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  .priority-chip.CRITICAL { background: var(--critical-bg); color: var(--critical); }
+  .priority-chip.URGENT { background: var(--urgent-bg); color: var(--urgent); }
+  .priority-chip.MODERATE { background: var(--moderate-bg); color: var(--moderate); }
+  .priority-chip.MINOR { background: var(--minor-bg); color: var(--minor); }
+
+  /* ── STATS ── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+
+  .stat-card.critical::before { background: var(--critical); }
+  .stat-card.urgent::before { background: var(--urgent); }
+  .stat-card.moderate::before { background: var(--moderate); }
+  .stat-card.minor::before { background: var(--minor); }
+
+  .stat-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .stat-value {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -2px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-card.critical .stat-value { color: var(--critical); }
+  .stat-card.urgent .stat-value { color: var(--urgent); }
+  .stat-card.moderate .stat-value { color: var(--moderate); }
+  .stat-card.minor .stat-value { color: var(--minor); }
+
+  .stat-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+  }
+
+  .chart-card h3 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 20px;
+  }
+
+  /* ── LOADING ── */
+  .loading-spinner {
+    display: inline-block;
+    width: 20px; height: 20px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+  }
+
+  .empty-state .icon { font-size: 40px; margin-bottom: 16px; opacity: 0.3; }
+  .empty-state p { font-size: 14px; }
+
+  /* ── ERROR TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #1a0a0a;
+    border: 1px solid rgba(239,68,68,0.4);
+    color: var(--critical);
+    padding: 14px 20px;
+    border-radius: 10px;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    z-index: 9999;
+    animation: slideIn 0.3s ease;
+    max-width: 360px;
+  }
+
+  @keyframes slideIn {
+    from { transform: translateX(100px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 768px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    .charts-grid { grid-template-columns: 1fr; }
+    .symptom-grid { grid-template-columns: 1fr; }
+    .result-meta { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">🏥</div>
+        <div class="logo-text">Triage<span>AI</span></div>
+      </div>
+      <div class="status-pill">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">CONNECTING...</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <div class="nav-tabs">
+    <div class="tab active" onclick="switchTab('triage', this)">⚡ Triage Assessment</div>
+    <div class="tab" onclick="switchTab('history', this)">📋 History</div>
+    <div class="tab" onclick="switchTab('stats', this)">📊 Statistics</div>
+  </div>
+
+  <!-- ── TRIAGE PANEL ── -->
+  <div class="panel active" id="panel-triage">
+    <div class="form-grid">
+      <!-- Form -->
+      <div class="form-card">
+        <h2>Patient Assessment</h2>
+        <p>Enter patient vitals and symptoms for real-time triage classification using our ML model.</p>
+
+        <div class="field">
+          <label>Age</label>
+          <input type="number" id="age" min="0" max="120" placeholder="e.g. 45"/>
+        </div>
+
+        <div class="field">
+          <label>Gender</label>
+          <select id="gender">
+            <option value="">Select gender</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Blood Pressure</label>
+          <select id="blood_pressure">
+            <option value="">Select level</option>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Cholesterol Level</label>
+          <select id="cholesterol_level">
+            <option value="">Select level</option>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Symptoms Present</label>
+          <div class="symptom-grid">
+            <div class="symptom-toggle">
+              <input type="checkbox" id="fever"/>
+              <label for="fever">🌡️ Fever</label>
+            </div>
+            <div class="symptom-toggle">
+              <input type="checkbox" id="cough"/>
+              <label for="cough">😮‍💨 Cough</label>
+            </div>
+            <div class="symptom-toggle">
+              <input type="checkbox" id="fatigue"/>
+              <label for="fatigue">😴 Fatigue</label>
+            </div>
+            <div class="symptom-toggle">
+              <input type="checkbox" id="difficulty_breathing"/>
+              <label for="difficulty_breathing">🫁 Breathing Difficulty</label>
+            </div>
+          </div>
+        </div>
+
+        <button class="submit-btn" id="submitBtn" onclick="submitTriage()">
+          Run Triage Assessment
+        </button>
+      </div>
+
+      <!-- Result -->
+      <div class="result-card">
+        <div class="result-placeholder" id="resultPlaceholder">
+          <div class="icon">🔬</div>
+          <p>Fill in patient details and run<br/>the assessment to see results</p>
+        </div>
+
+        <div class="result-content" id="resultContent">
+          <div style="margin-bottom: 8px;">
+            <span class="triage-badge" id="resultBadge"></span>
+          </div>
+
+          <div class="triage-level-display" id="resultLevel"></div>
+          <div style="font-size:13px; color:var(--muted); margin-bottom:12px; font-family:'Space Mono',monospace;">TRIAGE LEVEL</div>
+
+          <p class="result-action" id="resultAction"></p>
+
+          <div class="result-meta">
+            <div class="meta-item">
+              <div class="meta-label">Confidence</div>
+              <div class="meta-value" id="resultConfidence"></div>
+              <div class="confidence-bar">
+                <div class="confidence-fill" id="confidenceFill" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">Record ID</div>
+              <div class="meta-value" id="resultId" style="font-size:11px; word-break:break-all;"></div>
+            </div>
+          </div>
+
+          <div id="cachedBadge"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HISTORY PANEL ── -->
+  <div class="panel" id="panel-history">
+    <div class="history-header">
+      <h2>Triage History</h2>
+      <button class="refresh-btn" onclick="loadHistory()">
+        ↻ Refresh
+      </button>
+    </div>
+
+    <div class="history-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Age</th>
+            <th>Gender</th>
+            <th>Blood Pressure</th>
+            <th>Priority</th>
+            <th>Level</th>
+            <th>Confidence</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="7"><div class="empty-state"><div class="icon">📋</div><p>No records yet</p></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── STATS PANEL ── -->
+  <div class="panel" id="panel-stats">
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card critical">
+        <div class="stat-label">Critical</div>
+        <div class="stat-value" id="stat-CRITICAL">—</div>
+        <div class="stat-sub">cases</div>
+      </div>
+      <div class="stat-card urgent">
+        <div class="stat-label">Urgent</div>
+        <div class="stat-value" id="stat-URGENT">—</div>
+        <div class="stat-sub">cases</div>
+      </div>
+      <div class="stat-card moderate">
+        <div class="stat-label">Moderate</div>
+        <div class="stat-value" id="stat-MODERATE">—</div>
+        <div class="stat-sub">cases</div>
+      </div>
+      <div class="stat-card minor">
+        <div class="stat-label">Minor</div>
+        <div class="stat-value" id="stat-MINOR">—</div>
+        <div class="stat-sub">cases</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>Cases by Priority</h3>
+        <canvas id="donutChart" height="220"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>Average Confidence by Priority</h3>
+        <canvas id="barChart" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = 'https://patient-triage-api-1.onrender.com';
+  let donutChartInstance = null;
+  let barChartInstance = null;
+
+  // ── Health check ──
+  async function checkHealth() {
+    try {
+      const res = await fetch(`${API}/health`);
+      if (res.ok) {
+        document.getElementById('statusDot').style.background = 'var(--minor)';
+        document.getElementById('statusText').textContent = 'API ONLINE';
+      } else { throw new Error(); }
+    } catch {
+      document.getElementById('statusDot').style.background = 'var(--critical)';
+      document.getElementById('statusDot').style.animation = 'none';
+      document.getElementById('statusText').textContent = 'API OFFLINE';
+    }
+  }
+
+  // ── Tab switching ──
+  function switchTab(name, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById(`panel-${name}`).classList.add('active');
+    if (name === 'history') loadHistory();
+    if (name === 'stats') loadStats();
+  }
+
+  // ── Submit triage ──
+  async function submitTriage() {
+    const age = parseInt(document.getElementById('age').value);
+    const gender = document.getElementById('gender').value;
+    const blood_pressure = document.getElementById('blood_pressure').value;
+    const cholesterol_level = document.getElementById('cholesterol_level').value;
+
+    if (!age || !gender || !blood_pressure || !cholesterol_level) {
+      showToast('Please fill in all required fields');
+      return;
+    }
+
+    const payload = {
+      age,
+      gender,
+      blood_pressure,
+      cholesterol_level,
+      fever: document.getElementById('fever').checked,
+      cough: document.getElementById('cough').checked,
+      fatigue: document.getElementById('fatigue').checked,
+      difficulty_breathing: document.getElementById('difficulty_breathing').checked,
+    };
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loading-spinner"></span>Analyzing...';
+
+    try {
+      const res = await fetch(`${API}/triage/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) throw new Error(`API error: ${res.status}`);
+      const data = await res.json();
+      showResult(data);
+    } catch (err) {
+      showToast(`Error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = 'Run Triage Assessment';
+    }
+  }
+
+  // ── Show result ──
+  function showResult(data) {
+    document.getElementById('resultPlaceholder').style.display = 'none';
+    const content = document.getElementById('resultContent');
+    content.style.display = 'block';
+
+    const badge = document.getElementById('resultBadge');
+    badge.textContent = `● ${data.priority}`;
+    badge.className = `triage-badge ${data.priority}`;
+
+    const levelEl = document.getElementById('resultLevel');
+    levelEl.textContent = data.triage_level;
+    levelEl.className = `triage-level-display level-${data.priority}`;
+
+    document.getElementById('resultAction').textContent = data.recommended_action;
+
+    const pct = Math.round(data.confidence * 100);
+    document.getElementById('resultConfidence').textContent = `${pct}%`;
+    setTimeout(() => {
+      document.getElementById('confidenceFill').style.width = `${pct}%`;
+    }, 100);
+
+    document.getElementById('resultId').textContent = data.record_id.slice(0, 18) + '...';
+
+    const cachedEl = document.getElementById('cachedBadge');
+    cachedEl.innerHTML = data.cached
+      ? '<span class="cached-badge">⚡ Served from cache</span>'
+      : '<span class="cached-badge">🔬 Fresh ML inference</span>';
+  }
+
+  // ── Load history ──
+  async function loadHistory() {
+    const tbody = document.getElementById('historyBody');
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:40px; color:var(--muted); font-family:\'Space Mono\',monospace; font-size:13px;"><span class="loading-spinner"></span> Loading...</td></tr>';
+
+    try {
+      const res = await fetch(`${API}/history/?limit=20`);
+      const data = await res.json();
+
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="icon">📋</div><p>No triage records yet. Run your first assessment!</p></div></td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = data.map(r => `
+        <tr>
+          <td>${formatTime(r.created_at)}</td>
+          <td>${r.age}</td>
+          <td style="text-transform:capitalize">${r.gender}</td>
+          <td style="text-transform:capitalize">${r.blood_pressure || '—'}</td>
+          <td><span class="priority-chip ${r.priority}">${r.priority}</span></td>
+          <td>Level ${r.triage_level}</td>
+          <td>${Math.round(r.confidence * 100)}%</td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="icon">⚠️</div><p>Failed to load history</p></div></td></tr>`;
+    }
+  }
+
+  // ── Load stats ──
+  async function loadStats() {
+    try {
+      const res = await fetch(`${API}/stats/`);
+      const data = await res.json();
+
+      // Reset counts
+      ['CRITICAL','URGENT','MODERATE','MINOR'].forEach(p => {
+        document.getElementById(`stat-${p}`).textContent = '0';
+      });
+
+      data.forEach(item => {
+        const el = document.getElementById(`stat-${item.priority}`);
+        if (el) el.textContent = item.total;
+      });
+
+      renderCharts(data);
+    } catch (err) {
+      showToast('Failed to load stats');
+    }
+  }
+
+  // ── Render charts ──
+  function renderCharts(data) {
+    const colorMap = {
+      CRITICAL: '#ef4444',
+      URGENT: '#f97316',
+      MODERATE: '#eab308',
+      MINOR: '#22c55e',
+    };
+
+    const labels = data.map(d => d.priority);
+    const totals = data.map(d => d.total);
+    const confidences = data.map(d => parseFloat(d.avg_confidence) * 100);
+    const colors = labels.map(l => colorMap[l] || '#3b82f6');
+
+    // Donut
+    if (donutChartInstance) donutChartInstance.destroy();
+    donutChartInstance = new Chart(document.getElementById('donutChart'), {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{ data: totals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }]
+      },
+      options: {
+        cutout: '65%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#5a7399', font: { family: 'Space Mono', size: 11 }, padding: 16 }
+          }
+        }
+      }
+    });
+
+    // Bar
+    if (barChartInstance) barChartInstance.destroy();
+    barChartInstance = new Chart(document.getElementById('barChart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          data: confidences,
+          backgroundColor: colors,
+          borderRadius: 6,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        scales: {
+          y: {
+            min: 0, max: 100,
+            ticks: { color: '#5a7399', font: { family: 'Space Mono', size: 10 }, callback: v => v + '%' },
+            grid: { color: 'rgba(255,255,255,0.04)' }
+          },
+          x: {
+            ticks: { color: '#5a7399', font: { family: 'Space Mono', size: 10 } },
+            grid: { display: false }
+          }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // ── Helpers ──
+  function formatTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function showToast(msg) {
+    const existing = document.querySelector('.toast');
+    if (existing) existing.remove();
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  // ── Init ──
+  checkHealth();
+</script>
+</body>
+</html>
